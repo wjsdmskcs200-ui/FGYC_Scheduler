@@ -239,6 +239,7 @@ button.check:hover{border-color:var(--ok);color:var(--ok)}
   .tbl td{display:block;padding:0;border:0;min-width:0;width:auto}
   .tbl tr.row:hover td{background:transparent}
   .tbl td.hl,.tbl tr.row:hover td.hl{background:var(--hl);border-radius:6px;padding:1px 6px;margin:-1px -6px}
+  .t-notice tr.row{grid-template-columns:minmax(0,1fr);grid-template-areas:"d1" "title"}
   .t-sch tr.row{grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"chk title title title" "chk date cat st"}
   .t-duty tr.row{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"d1 d1 st" "d3 d2 d2"}
   .t-pray tr.row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"d1 st" "d3 d3"}
@@ -288,9 +289,10 @@ button.check:hover{border-color:var(--ok);color:var(--ok)}
         <div><b>순복음 영산교회</b><small id="todayLabel"></small></div>
       </div>
       <div class="seg" role="tablist" aria-label="메뉴">
-        <button data-view="sch" role="tab">스케줄 관리</button>
-        <button data-view="duty" role="tab">당직 관리</button>
-        <button data-view="pray" role="tab">기도 담당자</button>
+        <button data-view="notice" role="tab">공지사항</button>
+        <button data-view="sch" role="tab">일정</button>
+        <button data-view="duty" role="tab">당직</button>
+        <button data-view="pray" role="tab">기도회</button>
       </div>
       <button class="btn primary mo" data-new id="btnNew">＋ 새 일정</button>
       <div class="menu-wrap">
@@ -406,14 +408,14 @@ async function mutate(q){
 }
 
 /* =====================  상태  ===================== */
-const TABS = ['sch', 'duty', 'pray'];
+const TABS = ['notice', 'sch', 'duty', 'pray'];
 const state = {
   tab: TABS.includes(ls.get('tab')) ? ls.get('tab') : 'sch',
   q: '',
   schFilter: 'open', dutyFilter: 'upcoming',
   prayCat: ls.get('prayCat') === '저녁기도' ? '저녁기도' : '새벽기도',
-  cats: [], sch: [], workers: [], duties: [], presets: [], prWorkers: [], prRows: [],
-  loading: { sch: true, duty: true, pray: true }, error: null, loadedAt: 0
+  notices: [], cats: [], sch: [], workers: [], duties: [], presets: [], prWorkers: [], prRows: [],
+  loading: { notice: true, sch: true, duty: true, pray: true }, error: null, loadedAt: 0
 };
 let ME = null, appStarted = false, authMode = 'login';
 const isMaster = () => !!ME && ME.role_id === 1;                 // 1: 모든 권한 (회원 관리 포함)
@@ -459,8 +461,15 @@ async function loadPray(){
   } catch (e) { state.error = e.message; }
   state.loading.pray = false; state.loadedAt = Date.now(); render();
 }
-const LOADERS = { sch: loadSch, duty: loadDuty, pray: loadPray };
-const reloadAll = () => { loadSch(); loadDuty(); loadPray(); };
+async function loadNotice(){
+  try {
+    state.notices = await run(sb.from('fgyc_notice').select('*').order('date', { ascending: false }).order('id', { ascending: false }));
+    state.error = null;
+  } catch (e) { state.error = e.message; }
+  state.loading.notice = false; state.loadedAt = Date.now(); render();
+}
+const LOADERS = { notice: loadNotice, sch: loadSch, duty: loadDuty, pray: loadPray };
+const reloadAll = () => { loadNotice(); loadSch(); loadDuty(); loadPray(); };
 
 /* =====================  목록 계산  ===================== */
 const catName = id => (state.cats.find(c => c.id === id) || {}).name || '';
@@ -509,6 +518,18 @@ function schBadge(r){
 }
 const emptyHtml = (h, p) => `<div class="empty"><h3>${h}</h3><p>${p || ''}</p></div>`;
 
+function renderNotice(){
+  const list = state.notices;
+  if (!list.length)
+    return `<div class="empty"><h3>등록된 공지사항이 없어요</h3><p>첫 공지를 추가해 보세요.</p>${canEdit() ? '<button class="btn primary" data-new>＋ 새 공지</button>' : ''}</div>`;
+  const rows = list.map(r => `<tr class="row" data-open="${r.id}" data-kind="notice" tabindex="0">
+      <td class="c-d1 dt ${hl(r, 'date')}">${r.date ? fmt(r.date) : '-'}</td>
+      <td class="c-title ${hl(r, 'title', 'contents')}"><div class="t">${newBadge(r)}${esc(r.title)}</div></td>
+    </tr>`).join('');
+  return `<div class="card tablecard"><table class="tbl t-notice">
+    <thead><tr><th class="c-d1">입력일자</th><th>제목</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
 function renderSch(){
   const list = schList();
   if (!list.length){
@@ -576,12 +597,14 @@ function render(){
     b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
   });
   $('#q').hidden = state.tab !== 'sch';
-  $('#btnNew').textContent = { sch: '＋ 새 일정', duty: '＋ 새 당직', pray: '＋ 새 기도 담당' }[state.tab];
+  $('#btnNew').textContent = { notice: '＋ 새 공지', sch: '＋ 새 일정', duty: '＋ 새 당직', pray: '＋ 새 기도 담당' }[state.tab];
 
   // 칩
   const t = today();
   let chips = [];
-  if (state.tab === 'sch'){
+  if (state.tab === 'notice'){
+    chips = [];
+  } else if (state.tab === 'sch'){
     const n = state.sch.filter(r => !r.done).length;
     chips = [['open', '미완', n, state.schFilter], ['done', '완료', state.sch.length - n, state.schFilter]];
   } else if (state.tab === 'duty'){
@@ -594,7 +617,9 @@ function render(){
 
   // 도구 버튼
   const m = canEdit();
-  $('#tools').innerHTML = state.tab === 'sch'
+  $('#tools').innerHTML = state.tab === 'notice'
+    ? ''
+    : state.tab === 'sch'
     ? (m ? '<button class="btn sm" data-act="cats">항목 관리 · 우선순위</button>' : '')
     : state.tab === 'duty'
     ? (m ? '<button class="btn sm" data-act="roster-duty">당직자 명단 · 순서</button><button class="btn sm" data-act="gen-duty">월요일 일괄 생성</button>' : '')
@@ -610,7 +635,7 @@ function render(){
     v.innerHTML = `<div class="empty"><h3>문제가 생겼어요</h3><p>${esc(state.error)}</p><button class="btn" data-act="refresh">다시 시도</button></div>`;
     return;
   }
-  v.innerHTML = state.tab === 'sch' ? renderSch() : state.tab === 'duty' ? renderDuty() : renderPray();
+  v.innerHTML = state.tab === 'notice' ? renderNotice() : state.tab === 'sch' ? renderSch() : state.tab === 'duty' ? renderDuty() : renderPray();
 }
 
 /* =====================  모달 공통  ===================== */
@@ -653,7 +678,18 @@ function askBox({ title, message = '', input = null, ok = '확인', danger = fal
 const whoText = r => r.created_by_name
   ? `(입력자 : ${esc(r.created_by_name)}${r.updated_by_name ? ` / 마지막 수정자 : ${esc(r.updated_by_name)}` : ''})` : '';
 function openDetail(kind, id){
-  if (kind === 'sch'){
+  if (kind === 'notice'){
+    const r = state.notices.find(x => x.id === id); if (!r) return;
+    showModal({
+      title: '공지 상세',
+      body: `<div class="d-title">${esc(r.title)}</div>
+        <div class="d-badges">${newBadge(r)}</div>
+        <dl class="meta"><dt>입력일자</dt><dd>${r.date ? fmt(r.date) : '-'}</dd>${r.created_by_name ? `<dt>기록</dt><dd class="muted who">${whoText(r)}</dd>` : ''}</dl>
+        <div class="d-content">${r.contents ? esc(r.contents) : '<span class="muted">내용이 없습니다.</span>'}</div>`,
+      footer: canEdit() ? `<button class="btn danger ghost" data-del="${id}" data-kind="notice">삭제</button><span class="grow"></span>
+        <button class="btn primary" data-edit="${id}" data-kind="notice">수정</button>` : ''
+    });
+  } else if (kind === 'sch'){
     const r = state.sch.find(x => x.id === id); if (!r) return;
     const cn = catName(r.category_id);
     showModal({
@@ -693,6 +729,43 @@ function openDetail(kind, id){
         <span class="grow"></span><button class="btn primary" data-edit="${id}" data-kind="pray">수정</button>` : ''
     });
   }
+}
+
+/* =====================  공지사항: 등록 / 수정  ===================== */
+function openNoticeForm(item){
+  const isEdit = !!item;
+  const d = item || { date: today(), title: '', contents: '' };
+  showModal({
+    title: isEdit ? '공지 수정' : '새 공지', sticky: true,
+    body: `<form id="fn" novalidate data-id="${isEdit ? item.id : ''}">
+      <div class="fld"><label for="n-date">입력일자</label><input class="in" id="n-date" type="date" value="${esc(d.date || today())}" required></div>
+      <div class="fld"><label for="n-title">제목</label><input class="in" id="n-title" maxlength="100" value="${esc(d.title)}" placeholder="제목 입력" required ${isEdit ? '' : 'autofocus'}></div>
+      <div class="fld"><label for="n-contents">내용</label><textarea class="in" id="n-contents" rows="5" placeholder="내용 입력">${esc(d.contents || '')}</textarea></div>
+      <div class="ferr" id="ferr" role="alert"></div>
+    </form>`,
+    footer: `<span class="grow"></span>
+      <button class="btn" type="button" data-close="1">취소</button><button class="btn primary" type="submit" form="fn" id="f-save">${isEdit ? '저장' : '추가'}</button>`
+  });
+  if (isEdit) $('#n-title').focus();
+}
+async function submitNotice(form){
+  const id = form.dataset.id ? Number(form.dataset.id) : null;
+  const err = m => { $('#ferr').textContent = m; };
+  const title = $('#n-title').value.trim(), date = $('#n-date').value;
+  if (!date) return err('입력일자를 선택해 주세요.');
+  if (!title){ $('#n-title').focus(); return err('제목을 입력해 주세요.'); }
+  const p = { date, title, contents: $('#n-contents').value };
+  const btn = $('#f-save'); btn.disabled = true;
+  try {
+    if (id){
+      const meta = editMeta(state.notices.find(x => x.id === id), p);
+      if (!meta){ btn.disabled = false; return err('변경된 내용이 없습니다.'); }
+      await mutate(sb.from('fgyc_notice').update({ ...p, ...meta }).eq('id', id));
+    } else {
+      await run(sb.from('fgyc_notice').insert({ ...p, updated_by: CID }));
+    }
+    closeModal('all'); toast(id ? '수정했어요' : '추가했어요'); loadNotice();
+  } catch { btn.disabled = false; }
 }
 
 /* =====================  스케줄: 등록 / 수정  ===================== */
@@ -878,8 +951,8 @@ async function submitPray(form){
 }
 
 /* =====================  삭제 / 순서 이동 / 재배정  ===================== */
-const TABLE = { sch: 'schedules', duty: 'duty_schedule', pray: 'prayer_schedule' };
-const LABEL = { sch: '일정', duty: '당직', pray: '기도 담당' };
+const TABLE = { notice: 'fgyc_notice', sch: 'schedules', duty: 'duty_schedule', pray: 'prayer_schedule' };
+const LABEL = { notice: '공지', sch: '일정', duty: '당직', pray: '기도 담당' };
 async function doDelete(kind, id){
   if (!await askBox({ title: `${LABEL[kind]} 삭제`, message: '정말 삭제할까요?<br><span class="muted">삭제하면 되돌릴 수 없어요.</span>', ok: '삭제', danger: true })) return;
   try { await mutate(sb.from(TABLE[kind]).delete().eq('id', id)); } catch { return; }
@@ -1297,6 +1370,12 @@ function startRealtime(){
   if (!sb) return;
   const refresh = k => { clearTimeout(rtTimer); rtTimer = setTimeout(() => LOADERS[k](), 300); };
   sb.channel('rt-changes')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'fgyc_notice' }, pl => {
+      refresh('notice');
+      const r = pl.new || {};
+      if (pl.eventType === 'DELETE' || r.updated_by === CID) return;
+      notify(`교회 공지 알림. (${pl.eventType === 'INSERT' ? '추가' : '수정'})`, r.title, clip(r.contents));
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'schedules' }, pl => {
       refresh('sch');
       const r = pl.new || {};
@@ -1341,7 +1420,8 @@ document.addEventListener('click', async e => {
   if ((x = c('[data-del]'))){ await doDelete(x.dataset.kind, +x.dataset.del); return; }
   if ((x = c('[data-edit]'))){
     const id = +x.dataset.edit, k = x.dataset.kind;
-    if (k === 'sch') openSchForm(state.sch.find(r => r.id === id));
+    if (k === 'notice') openNoticeForm(state.notices.find(r => r.id === id));
+    else if (k === 'sch') openSchForm(state.sch.find(r => r.id === id));
     else if (k === 'duty') openDutyForm(state.duties.find(r => r.id === id));
     else openPrayForm(state.prRows.find(r => r.id === id));
     return;
@@ -1353,7 +1433,7 @@ document.addEventListener('click', async e => {
   // 새로 만들기
   if (c('[data-new]')){
     if (!canEdit()) return;
-    if (state.tab === 'sch') openSchForm(); else if (state.tab === 'duty') openDutyForm(); else openPrayForm();
+    if (state.tab === 'notice') openNoticeForm(); else if (state.tab === 'sch') openSchForm(); else if (state.tab === 'duty') openDutyForm(); else openPrayForm();
     return;
   }
 
@@ -1430,7 +1510,8 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('submit', e => {
   const id = e.target.id;
-  if (id === 'fs'){ e.preventDefault(); submitSch(e.target); }
+  if (id === 'fn'){ e.preventDefault(); submitNotice(e.target); }
+  else if (id === 'fs'){ e.preventDefault(); submitSch(e.target); }
   else if (id === 'fd'){ e.preventDefault(); submitDuty(e.target); }
   else if (id === 'fp'){ e.preventDefault(); submitPray(e.target); }
   else if (id === 'gd'){ e.preventDefault(); submitGenDuty(); }
