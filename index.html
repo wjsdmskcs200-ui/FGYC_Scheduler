@@ -574,6 +574,7 @@ function render(){
     const on = b.dataset.view === state.tab;
     b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
   });
+  $('#q').hidden = state.tab !== 'sch';
   $('#btnNew').textContent = { sch: '＋ 새 일정', duty: '＋ 새 당직', pray: '＋ 새 기도 담당' }[state.tab];
 
   // 칩
@@ -1184,7 +1185,7 @@ async function doLogout(){
 }
 
 /* ---- 연락망 ---- */
-const POS_ORDER = ['담임목사', '목사', '전도사', '장로', '직원'];
+const POS_ORDER = ['담임목사', '목사', '전도사', '장로', '안수집사', '집사', '형제', '자매'];
 const posRank = p => { const i = POS_ORDER.indexOf((p || '').replace(/\s+/g, '')); return i < 0 ? POS_ORDER.length : i; };
 const telHref = n => 'tel:' + String(n || '').replace(/[^0-9+]/g, '');
 async function copyText(text){
@@ -1228,6 +1229,7 @@ let memList = [];
 async function loadMembers(){
   let list;
   try { list = await rpc('app_list_members'); } catch (e) { return toast('오류: ' + e.message, 'bad'); }
+  list.sort((a, b) => posRank(a.position) - posRank(b.position) || (a.name || a.login_id || '').localeCompare(b.name || b.login_id || '', 'ko'));
   memList = list;
   const box = $('#memList'); if (!box) return;
   box.innerHTML = list.map(m => `<div class="mem" data-id="${m.id}">
