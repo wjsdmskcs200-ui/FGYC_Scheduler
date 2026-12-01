@@ -132,7 +132,7 @@ button.check:hover{border-color:var(--ok);color:var(--ok)}
 .tbl tr.row:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .tbl td.hl{background:var(--hl)}
 .tbl tr.row:hover td.hl{background:var(--hl)}
-.c-chk{width:56px} .c-date,.c-d1{width:150px} .c-cat{width:120px} .c-d2{width:200px} .c-st{width:110px}
+.c-chk{width:56px} .c-date,.c-d1{width:200px} .c-cat{width:120px} .c-d2{width:200px} .c-st{width:110px}
 .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row.done .t{text-decoration:line-through;color:var(--muted)}
 .row.past{opacity:.62}
@@ -168,6 +168,7 @@ button.check:hover{border-color:var(--ok);color:var(--ok)}
 .meta{display:grid;grid-template-columns:72px 1fr;gap:8px 12px;margin:0 0 16px;font-size:14px}
 .meta dt{color:var(--muted);font-weight:600}
 .meta dd{margin:0}
+.who{font-size:12px}
 .d-content{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;white-space:pre-wrap;word-break:break-word;min-height:72px}
 .qps{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .qp{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
@@ -649,6 +650,8 @@ function askBox({ title, message = '', input = null, ok = '확인', danger = fal
 }
 
 /* =====================  상세 보기  ===================== */
+const whoText = r => r.created_by_name
+  ? `(입력자 : ${esc(r.created_by_name)}${r.updated_by_name ? ` / 마지막 수정자 : ${esc(r.updated_by_name)}` : ''})` : '';
 function openDetail(kind, id){
   if (kind === 'sch'){
     const r = state.sch.find(x => x.id === id); if (!r) return;
@@ -657,7 +660,7 @@ function openDetail(kind, id){
       title: '일정 상세',
       body: `<div class="d-title ${r.done ? 'done' : ''}">${esc(r.title)}</div>
         <div class="d-badges">${schBadge(r)}${cn ? `<span class="bd acc">${esc(cn)}</span>` : ''}${newBadge(r)}</div>
-        <dl class="meta"><dt>마감일</dt><dd>${r.due_date ? fmt(r.due_date) : '-'}</dd><dt>상태</dt><dd>${r.done ? '완료' : '미완'}</dd></dl>
+        <dl class="meta"><dt>마감일</dt><dd>${r.due_date ? fmt(r.due_date) : '-'}</dd><dt>상태</dt><dd>${r.done ? '완료' : '미완'} <span class="muted who">${whoText(r)}</span></dd></dl>
         <div class="d-content">${r.content ? esc(r.content) : '<span class="muted">내용이 없습니다.</span>'}</div>`,
       footer: canEdit() ? `<button class="btn danger ghost" data-del="${id}" data-kind="sch">삭제</button><span class="grow"></span>
         <button class="btn" data-toggle-d="${id}">${r.done ? '완료 해제' : '완료 처리'}</button>
@@ -669,7 +672,7 @@ function openDetail(kind, id){
       title: '당직 상세',
       body: `<div class="d-title">${esc(r.worker_name)}</div>
         <div class="d-badges">${dayBadge(r.duty_date)}${newBadge(r)}</div>
-        <dl class="meta"><dt>당직일자</dt><dd>${fmt(r.duty_date)}</dd><dt>근무시간</dt><dd>${fmtT(r.start_time)} ~ ${fmtT(r.end_time)}</dd></dl>`,
+        <dl class="meta"><dt>당직일자</dt><dd>${fmt(r.duty_date)}</dd><dt>근무시간</dt><dd>${fmtT(r.start_time)} ~ ${fmtT(r.end_time)}</dd>${r.created_by_name ? `<dt>기록</dt><dd class="muted who">${whoText(r)}</dd>` : ''}</dl>`,
       footer: canEdit() ? `<button class="btn danger ghost" data-del="${id}" data-kind="duty">삭제</button>
         <button class="btn sm" data-move="-1" data-kind="duty" data-id="${id}" title="위 행과 당직자 교환">순서 ▲</button>
         <button class="btn sm" data-move="1" data-kind="duty" data-id="${id}" title="아래 행과 당직자 교환">순서 ▼</button>
@@ -682,7 +685,7 @@ function openDetail(kind, id){
       title: '기도 담당 상세',
       body: `<div class="d-title">${esc(prNames(r))}</div>
         <div class="d-badges"><span class="bd acc">${esc(r.category)}</span>${dayBadge(r.pray_date)}${newBadge(r)}</div>
-        <dl class="meta"><dt>날짜</dt><dd>${fmt(r.pray_date)}</dd></dl>`,
+        <dl class="meta"><dt>날짜</dt><dd>${fmt(r.pray_date)}</dd>${r.created_by_name ? `<dt>기록</dt><dd class="muted who">${whoText(r)}</dd>` : ''}</dl>`,
       footer: canEdit() ? `<button class="btn danger ghost" data-del="${id}" data-kind="pray">삭제</button>
         <button class="btn sm" data-move="-1" data-kind="pray" data-id="${id}" title="위 행과 담당자 교환">순서 ▲</button>
         <button class="btn sm" data-move="1" data-kind="pray" data-id="${id}" title="아래 행과 담당자 교환">순서 ▼</button>
