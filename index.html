@@ -212,6 +212,41 @@ button.check:hover{border-color:var(--ok);color:var(--ok)}
 @keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}}
 @keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
 
+/* ---- 일정 캘린더 ---- */
+.vt{display:inline-flex;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:2px}
+.vt button{border:0;background:transparent;padding:5px 12px;border-radius:8px;font-weight:600;font-size:13px;color:var(--muted)}
+.vt button.on{background:var(--surface);color:var(--accent);box-shadow:0 1px 3px rgba(20,24,40,.12)}
+.cal-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.cal-head h3{margin:0;font-size:17px;flex:1;text-align:center}
+.cal-head .btn{padding:5px 12px}
+.cal-dow,.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.cal-dow div{padding:8px 4px;text-align:center;font-size:12px;font-weight:700;color:var(--muted);background:var(--surface2);border-bottom:1px solid var(--line)}
+.cal-dow div:first-child,.cal-day.sun .dn{color:var(--bad)} .cal-dow div:last-child,.cal-day.sat .dn{color:var(--accent)}
+.cal-day{min-height:92px;padding:6px 5px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface);text-align:left;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0;overflow:hidden}
+.cal-day:nth-child(7n){border-right:0}
+.cal-day.out{background:var(--surface2)} .cal-day.out .dn{opacity:.4}
+.cal-day.sel{outline:2px solid var(--accent);outline-offset:-2px}
+.cal-day .dn{font-size:13px;font-weight:700;width:24px;height:24px;display:grid;place-items:center;border-radius:50%}
+.cal-day.today .dn{background:var(--accent);color:var(--accent-ink)}
+.ci{font-size:11.5px;line-height:1.35;padding:1px 5px;border-radius:5px;background:var(--accent-soft);color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;text-align:left}
+.ci.late{background:var(--bad-soft);color:var(--bad)}
+.ci.done{background:var(--surface2);color:var(--muted);text-decoration:line-through}
+.cal-more{font-size:11px;color:var(--muted);padding-left:4px}
+.cal-dots{display:none;gap:3px;flex-wrap:wrap;padding-left:2px}
+.cal-dots i{width:6px;height:6px;border-radius:50%;background:var(--accent)} .cal-dots i.late{background:var(--bad)} .cal-dots i.done{background:var(--line)}
+.cal-panel{margin-top:14px}
+.cal-panel .ph{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.cal-panel .ph b{flex:1;font-size:15px}
+.cl{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.cl:last-child{border-bottom:0} .cl:hover{background:var(--surface2)}
+.cl .ct{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cl.done .ct{text-decoration:line-through;color:var(--muted)}
+.cal-empty{padding:22px 14px;text-align:center;color:var(--muted);font-size:14px}
+@media (max-width:640px){
+  .cal-day{min-height:58px;align-items:center}
+  .cal-day .ci,.cal-day .cal-more{display:none}
+  .cal-dots{display:flex;justify-content:center}
+}
 @media (max-width:640px){
   .wrap{padding:0 14px}
   main.wrap{padding-top:14px}
@@ -413,6 +448,8 @@ const state = {
   tab: TABS.includes(ls.get('tab')) ? ls.get('tab') : 'sch',
   q: '',
   schFilter: 'open', dutyFilter: 'upcoming',
+  schView: ls.get('schView') === 'cal' ? 'cal' : 'list',     // 일정 탭: 목록 / 캘린더
+  calMonth: today().slice(0, 7) + '-01', calSel: today(),
   prayCat: ls.get('prayCat') === '저녁기도' ? '저녁기도' : '새벽기도',
   notices: [], cats: [], sch: [], workers: [], duties: [], presets: [], prWorkers: [], prRows: [],
   loading: { notice: true, sch: true, duty: true, pray: true }, error: null, loadedAt: 0
@@ -530,6 +567,47 @@ function renderNotice(){
     <thead><tr><th class="c-d1">입력일자</th><th>제목</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
+function calItems(ds){
+  const order = {}; state.cats.forEach((c, i) => order[c.id] = i);
+  const rank = r => r.category_id in order ? order[r.category_id] : 9999;
+  return state.sch.filter(r => r.due_date === ds)
+    .sort((a, b) => (a.done - b.done) || rank(a) - rank(b) || a.id - b.id);
+}
+function renderCal(){
+  const first = parse(state.calMonth), y = first.getFullYear(), m = first.getMonth();
+  const start = new Date(y, m, 1 - first.getDay());
+  const weeks = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
+  const t = today();
+  const by = {}; state.sch.forEach(r => { if (r.due_date) (by[r.due_date] = by[r.due_date] || []).push(r); });
+  let cells = '';
+  for (let i = 0; i < weeks * 7; i++){
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), ds = toStr(d);
+    const items = calItems(ds), cls = r => r.done ? 'done' : ds < t ? 'late' : '';
+    const dots = items.slice(0, 4).map(r => `<i class="${cls(r)}"></i>`).join('');
+    cells += `<button type="button" class="cal-day ${d.getMonth() !== m ? 'out' : ''} ${ds === t ? 'today' : ''} ${ds === state.calSel ? 'sel' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}" data-cal-day="${ds}">
+      <span class="dn">${d.getDate()}</span>
+      ${items.slice(0, 3).map(r => `<span class="ci ${cls(r)}" data-open="${r.id}" data-kind="sch">${esc(r.title)}</span>`).join('')}
+      ${items.length > 3 ? `<span class="cal-more">+${items.length - 3}건</span>` : ''}
+      ${items.length ? `<span class="cal-dots">${dots}</span>` : ''}</button>`;
+  }
+  const sel = parse(state.calSel), list = calItems(state.calSel);
+  const rows = list.map(r => {
+    const cn = catName(r.category_id);
+    const chk = canEdit()
+      ? `<button class="check ${r.done ? 'on' : ''}" data-toggle="${r.id}" aria-label="${r.done ? '완료 해제' : '완료 처리'}">✓</button>`
+      : `<span class="check ro ${r.done ? 'on' : ''}">✓</span>`;
+    return `<div class="cl ${r.done ? 'done' : ''}" data-open="${r.id}" data-kind="sch" tabindex="0">${chk}${cn ? `<span class="bd acc">${esc(cn)}</span>` : ''}<span class="ct">${esc(r.title)}</span></div>`;
+  }).join('');
+  return `<div class="card">
+      <div class="cal-head"><button class="btn sm" data-cal="-1" aria-label="이전 달">‹</button><h3>${y}년 ${m + 1}월</h3>
+        <button class="btn sm" data-cal="0">오늘</button><button class="btn sm" data-cal="1" aria-label="다음 달">›</button></div>
+      <div class="cal-dow">${DOW.map(d => `<div>${d}</div>`).join('')}</div>
+      <div class="cal-grid">${cells}</div></div>
+    <div class="card cal-panel">
+      <div class="ph"><b>${sel.getMonth() + 1}월 ${sel.getDate()}일 (${DOW[sel.getDay()]}) · ${list.length}건</b>
+        ${canEdit() ? `<button class="btn sm primary" data-cal-new="${state.calSel}">＋ 일정 추가</button>` : ''}</div>
+      ${rows || '<div class="cal-empty">이 날의 일정이 없어요.</div>'}</div>`;
+}
 function renderSch(){
   const list = schList();
   if (!list.length){
@@ -596,7 +674,8 @@ function render(){
     const on = b.dataset.view === state.tab;
     b.classList.toggle('on', on); b.setAttribute('aria-selected', on);
   });
-  $('#q').hidden = state.tab !== 'sch';
+  const calOn = state.tab === 'sch' && state.schView === 'cal';
+  $('#q').hidden = state.tab !== 'sch' || calOn;
   $('#btnNew').textContent = { notice: '＋ 새 공지', sch: '＋ 새 일정', duty: '＋ 새 당직', pray: '＋ 새 기도 담당' }[state.tab];
 
   // 칩
@@ -613,6 +692,7 @@ function render(){
   } else {
     chips = ['새벽기도', '저녁기도'].map(c => [c, c, prayList(c).length, state.prayCat]);
   }
+  if (calOn) chips = [];
   $('#chips').innerHTML = chips.map(([k, l, n, cur]) => `<button class="chip ${cur === k ? 'on' : ''}" data-filter="${k}">${l}<em>${n}</em></button>`).join('');
 
   // 도구 버튼
@@ -620,7 +700,8 @@ function render(){
   $('#tools').innerHTML = state.tab === 'notice'
     ? ''
     : state.tab === 'sch'
-    ? (m ? '<button class="btn sm" data-act="cats">항목 관리 · 우선순위</button>' : '')
+    ? `<span class="vt"><button data-sv="list" class="${calOn ? '' : 'on'}">목록</button><button data-sv="cal" class="${calOn ? 'on' : ''}">캘린더</button></span>` +
+      (m ? '<button class="btn sm" data-act="cats">항목 관리 · 우선순위</button>' : '')
     : state.tab === 'duty'
     ? (m ? '<button class="btn sm" data-act="roster-duty">당직자 명단 · 순서</button><button class="btn sm" data-act="gen-duty">월요일 일괄 생성</button>' : '')
     : (m ? '<button class="btn sm" data-act="roster-pray">담당자 명단 · 순서</button><button class="btn sm" data-act="gen-pray">기간 일괄 생성</button>' : '') +
@@ -635,7 +716,7 @@ function render(){
     v.innerHTML = `<div class="empty"><h3>문제가 생겼어요</h3><p>${esc(state.error)}</p><button class="btn" data-act="refresh">다시 시도</button></div>`;
     return;
   }
-  v.innerHTML = state.tab === 'notice' ? renderNotice() : state.tab === 'sch' ? renderSch() : state.tab === 'duty' ? renderDuty() : renderPray();
+  v.innerHTML = state.tab === 'notice' ? renderNotice() : state.tab === 'sch' ? (calOn ? renderCal() : renderSch()) : state.tab === 'duty' ? renderDuty() : renderPray();
 }
 
 /* =====================  모달 공통  ===================== */
@@ -772,9 +853,9 @@ async function submitNotice(form){
 const catOptions = sel => '<option value="">항목 선택</option>' +
   state.cats.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 
-function openSchForm(item){
+function openSchForm(item, presetDate){
   const isEdit = !!item;
-  const d = item || { due_date: today(), category_id: null, title: '', content: '' };
+  const d = item || { due_date: presetDate || today(), category_id: null, title: '', content: '' };
   showModal({
     title: isEdit ? '일정 수정' : '새 일정', sticky: true,
     body: `<form id="fs" novalidate data-id="${isEdit ? item.id : ''}">
@@ -1429,11 +1510,24 @@ document.addEventListener('click', async e => {
   if ((x = c('[data-move]'))){ await moveRow(x.dataset.kind, +x.dataset.id, +x.dataset.move); return; }
   if ((x = c('[data-rotate]'))){ await rotateFrom(x.dataset.kind, +x.dataset.id); return; }
   if ((x = c('[data-open]'))){ openDetail(x.dataset.kind, +x.dataset.open); return; }
+  if ((x = c('[data-sv]'))){ state.schView = x.dataset.sv; ls.set('schView', state.schView); render(); return; }
+  if ((x = c('[data-cal]'))){
+    const n = +x.dataset.cal, f = parse(state.calMonth);
+    const nm = n === 0 ? new Date() : new Date(f.getFullYear(), f.getMonth() + n, 1);
+    state.calMonth = toStr(new Date(nm.getFullYear(), nm.getMonth(), 1));
+    state.calSel = n === 0 ? today() : state.calMonth; render(); return;
+  }
+  if ((x = c('[data-cal-new]'))){ if (canEdit()) openSchForm(null, x.dataset.calNew); return; }
+  if ((x = c('[data-cal-day]'))){
+    state.calSel = x.dataset.calDay;
+    const d = parse(state.calSel); state.calMonth = toStr(new Date(d.getFullYear(), d.getMonth(), 1));
+    render(); return;
+  }
 
   // 새로 만들기
   if (c('[data-new]')){
     if (!canEdit()) return;
-    if (state.tab === 'notice') openNoticeForm(); else if (state.tab === 'sch') openSchForm(); else if (state.tab === 'duty') openDutyForm(); else openPrayForm();
+    if (state.tab === 'notice') openNoticeForm(); else if (state.tab === 'sch') openSchForm(null, state.schView === 'cal' ? state.calSel : undefined); else if (state.tab === 'duty') openDutyForm(); else openPrayForm();
     return;
   }
 
